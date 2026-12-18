@@ -37,12 +37,6 @@ CONF_ITS_G5_RECEIVER_ID = "its_g5_receiver_id"
 
 its_g5_receiver_ns = cg.esphome_ns.namespace("its_g5_receiver")
 ITSG5Receiver = its_g5_receiver_ns.class_("ITSG5Receiver", cg.Component)
-ITSG5ReceiverPacketTrigger = its_g5_receiver_ns.class_(
-    "ITSG5ReceiverPacketTrigger",
-    automation.Trigger.template(
-        cg.std_vector.template(cg.uint8), cg.float_, cg.int_, cg.int_
-    ),
-)
 
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
@@ -50,10 +44,12 @@ CONFIG_SCHEMA = cv.All(
             cv.GenerateID(): cv.declare_id(ITSG5Receiver),
             # ITS-G5 channel frequency in MHz. Reference firmware:
             # G5CC = 5900, G5SC2 = 5890, G5SC1 = 5880, G5SC3 = 5870, G5SC4 = 5860.
-            cv.Optional(CONF_CHANNEL, default=5900): cv.int_range(min=5800, max=5900),
+            cv.Optional(CONF_CHANNEL, default=5900): cv.one_of(
+                5860, 5870, 5880, 5890, 5900, int=True
+            ),
             # Only forward broadcast frames (destination FF:FF:FF:FF:FF:FF).
             cv.Optional(CONF_BROADCAST_ONLY, default=True): cv.boolean,
-            cv.Optional(CONF_ON_PACKET): automation.validate_automation(single=True),
+            cv.Optional(CONF_ON_PACKET): automation.validate_automation(),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     # The 802.11p PHY functions only exist in the ESP32-C5 PHY library.
@@ -68,16 +64,17 @@ async def to_code(config: ConfigType) -> None:
     cg.add(var.set_channel(config[CONF_CHANNEL]))
     cg.add(var.set_broadcast_only(config[CONF_BROADCAST_ONLY]))
 
-    if CONF_ON_PACKET in config:
-        await automation.build_automation(
-            var.get_packet_trigger(),
+    for conf in config.get(CONF_ON_PACKET, []):
+        await automation.build_callback_automation(
+            var,
+            "add_on_packet_callback",
             [
                 (cg.std_vector.template(cg.uint8), "x"),
                 (cg.float_, "rssi"),
                 (cg.int_, "channel"),
                 (cg.int_, "rate"),
             ],
-            config[CONF_ON_PACKET],
+            conf,
         )
 
     # Without the wifi component, esp_wifi is left out of the build, so

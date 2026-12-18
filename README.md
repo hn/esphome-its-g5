@@ -82,8 +82,9 @@ sensor:
 The `bytes_received` sensor shows the total size of the received frames (the raw
 frame as captured, without the FCS checksum).
 The `packets_received` sensor shows the frames received and dispatched to `on_packet`,
-the `packets_dropped` sensor shows frames dropped in the RX callback because the internal work
-queue was full or memory was exhausted (a load/back-pressure indicator; should stay 0 in normal operation).
+the `packets_dropped` sensor shows frames dropped in the RX callback because the internal receive
+buffer was full or the frame was longer than 2346 bytes (a load/back-pressure indicator; should stay 0 in
+normal operation).
 
 The component intentionally leaves out some features of the reference firmware
 to stay lightweight: the remote command topic, runtime (NVS) reconfiguration,
@@ -99,8 +100,8 @@ and forwards them to the OpenTrafficMap MQTT server — reproducing the referenc
 firmware's behaviour.
 
 > [!NOTE]
-> ESPHome 2026.10 or newer is required, as earlier versions do not support
-> the KSZ8851SNL Ethernet chip. If you need to use an older version, the tag
+> ESPHome 2026.11 or newer is required. If you need to use an older version
+> (ESPHome supports the KSZ8851SNL Ethernet chip only since 2026.10), the tag
 > '[esphome-2026.6](https://github.com/hn/esphome-its-g5/tree/esphome-2026.6)'
 > ships a patched Ethernet component that adds KSZ8851SNL support.
 

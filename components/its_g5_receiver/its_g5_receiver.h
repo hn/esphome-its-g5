@@ -5,29 +5,28 @@
 #include <vector>
 
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
+#include "freertos/ringbuf.h"
 
+#include "esp_err.h"
 #include "esp_wifi_types.h"
 
-#include "esphome/core/automation.h"
 #include "esphome/core/component.h"
+#include "esphome/core/helpers.h"
 #ifdef USE_SENSOR
 #include "esphome/components/sensor/sensor.h"
 #endif
 
 namespace esphome::its_g5_receiver {
 
-// One captured C-ITS frame handed from the promiscuous RX callback to loop()
-// via a FreeRTOS queue.
-struct CapturedFrame {
-  uint8_t *payload;
+// Header of one captured frame in the RX ring buffer, followed by the frame bytes.
+struct FrameHeader {
   uint16_t length;
   int8_t rssi;
   uint8_t channel;
   uint8_t rate;
 };
 
-class ITSG5Receiver : public Component {
+class ITSG5Receiver final : public Component {
  public:
   void setup() override;
   void loop() override;
@@ -42,12 +41,17 @@ class ITSG5Receiver : public Component {
   SUB_SENSOR(packets_dropped)
 #endif
 
-  Trigger<std::vector<uint8_t>, float, int, int> *get_packet_trigger() { return &this->packet_trigger_; }
+  template<typename F> void add_on_packet_callback(F &&callback) {
+    this->packet_callbacks_.add(std::forward<F>(callback));
+  }
 
  protected:
-  // Enable promiscuous mode and switch the PHY into 802.11p on the configured
-  // channel. Safe to call once connectivity is available.
+  // Start the sniffer once the network is connected. Runs from an interval
+  // that is cancelled on success, so a failed start is retried.
   void start_sniffer_();
+  // Enable promiscuous mode and switch the PHY into 802.11p on the configured
+  // channel.
+  esp_err_t enable_sniffer_();
 
   // Static trampoline registered with esp_wifi_set_promiscuous_rx_cb.
   static void promiscuous_rx_cb_(void *recv_buf, wifi_promiscuous_pkt_type_t type);
@@ -55,19 +59,21 @@ class ITSG5Receiver : public Component {
   void handle_rx_(void *recv_buf, wifi_promiscuous_pkt_type_t type);
 
 #ifdef USE_SENSOR
-  // Publish the counters, throttled to once per interval.
+  // Publish the counters that changed since the last call.
   void publish_counters_();
 #endif
 
   uint32_t channel_{5900};
   bool broadcast_only_{true};
 
-  bool sniffer_started_{false};
-  uint32_t last_start_attempt_ms_{0};
+  // Frames handed from the RX callback to loop(). Allocated once in setup(),
+  // so receiving does not allocate.
+  RingbufHandle_t rx_buffer_{nullptr};
+  // Holds the frame passed to the callbacks. Reserved in setup() for the
+  // largest frame, so assigning a frame does not allocate.
+  std::vector<uint8_t> frame_;
 
-  QueueHandle_t work_queue_{nullptr};
-
-  Trigger<std::vector<uint8_t>, float, int, int> packet_trigger_;
+  LazyCallbackManager<void(const std::vector<uint8_t> &, float, int, int)> packet_callbacks_;
 
   // Total size of the received frames, summed over the same frames that
   // packets_received_count_ counts. Each frame contributes rx_ctrl.dump_len,
@@ -81,12 +87,10 @@ class ITSG5Receiver : public Component {
   uint32_t packets_received_count_{0};
   uint32_t last_published_received_{UINT32_MAX};
 
-  // Frames dropped in the RX callback (out of memory or work queue full).
+  // Frames dropped in the RX callback (too large or RX buffer full).
   // Incremented from the WiFi task context, read from loop(), hence atomic.
   std::atomic<uint32_t> packets_dropped_count_{0};
   uint32_t last_published_dropped_{UINT32_MAX};
-
-  uint32_t last_publish_ms_{0};
 
   // The promiscuous callback is a plain C callback with no user argument, so we
   // reach the (single) instance through this static pointer.
