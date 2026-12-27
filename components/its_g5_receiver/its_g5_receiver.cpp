@@ -22,6 +22,9 @@ static constexpr size_t RX_BUFFER_SIZE = 32 * 1024;
 // more than any C-ITS frame needs. Longer frames are dropped and counted.
 static constexpr size_t MAX_FRAME_LEN = 2346;
 
+// Length of the frame check sequence at the end of a frame, not passed on.
+static constexpr uint32_t FCS_LEN = 4;
+
 // Maximum number of frames processed per loop() iteration, to bound the time
 // spent in a single loop when frames arrive in bursts.
 static constexpr uint32_t MAX_FRAMES_PER_LOOP = 16;
@@ -197,8 +200,12 @@ void ITSG5Receiver::handle_rx_(void *recv_buf, wifi_promiscuous_pkt_type_t type)
     return;
   }
 
-  // On the ESP32-C5 (HE-capable), the usable length is dump_len (excludes FCS).
-  uint32_t length = packet->rx_ctrl.dump_len;
+  // sig_len is the length on the air, with the FCS. dump_len is the length of the
+  // buffer: 8 bytes more than the frame, the rest being leftovers in memory.
+  if (packet->rx_ctrl.sig_len <= FCS_LEN) {
+    return;
+  }
+  uint32_t length = packet->rx_ctrl.sig_len - FCS_LEN;
 
   // Optionally only forward broadcast frames (destination address at offset 4
   // in an 802.11 QoS data frame is FF:FF:FF:FF:FF:FF).
