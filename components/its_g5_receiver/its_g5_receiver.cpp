@@ -8,8 +8,6 @@
 
 #include "esphome/core/log.h"
 
-#include "esphome/components/network/util.h"
-
 namespace esphome::its_g5_receiver {
 
 ESPHOME_LOG_TAG(TAG, "its_g5_receiver");
@@ -42,8 +40,7 @@ extern "C" void phy_change_channel(int channel, int a, int b, int c);
 ITSG5Receiver *ITSG5Receiver::instance_ = nullptr;
 
 float ITSG5Receiver::get_setup_priority() const {
-  // Set up after WiFi/network so the PHY is ready; the actual sniffer start
-  // additionally waits for network connectivity.
+  // Set up after WiFi/network so the PHY is ready.
   return setup_priority::AFTER_WIFI;
 }
 
@@ -71,7 +68,10 @@ void ITSG5Receiver::setup() {
   }
   this->frame_.reserve(MAX_FRAME_LEN);
 
-  this->set_interval(SNIFFER_START_INTERVAL_ID, SNIFFER_START_INTERVAL_MS, [this]() { this->start_sniffer_(); });
+  if (this->enabled_) {
+    this->enabled_ = false;
+    this->enable();
+  }
 #ifdef USE_SENSOR
   if (this->bytes_received_sensor_ != nullptr || this->packets_received_sensor_ != nullptr ||
       this->packets_dropped_sensor_ != nullptr) {
@@ -134,11 +134,39 @@ void ITSG5Receiver::publish_counters_() {
 }
 #endif
 
-void ITSG5Receiver::start_sniffer_() {
-  if (!network::is_connected()) {
+void ITSG5Receiver::enable() {
+  if (this->enabled_) {
     return;
   }
+  this->enabled_ = true;
+  // Before setup() only the wish is stored, setup() then starts the sniffer.
+  if (this->rx_buffer_ == nullptr) {
+    return;
+  }
+  this->set_interval(SNIFFER_START_INTERVAL_ID, SNIFFER_START_INTERVAL_MS, [this]() { this->start_sniffer_(); });
+  this->start_sniffer_();
+}
 
+void ITSG5Receiver::disable() {
+  if (!this->enabled_) {
+    return;
+  }
+  this->enabled_ = false;
+  if (this->rx_buffer_ == nullptr) {
+    return;
+  }
+  this->cancel_interval(SNIFFER_START_INTERVAL_ID);
+  this->status_clear_warning();
+  // Also after a failed start, which can leave promiscuous mode on.
+  const esp_err_t err = esp_wifi_set_promiscuous(false);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "Stopping sniffer failed: %s", esp_err_to_name(err));
+  }
+  this->receiving_ = false;
+  ESP_LOGI(TAG, "Sniffer stopped");
+}
+
+void ITSG5Receiver::start_sniffer_() {
   const esp_err_t err = this->enable_sniffer_();
   if (err != ESP_OK) {
     // Retried on the next interval, so log only the first failure in a row.
@@ -150,6 +178,7 @@ void ITSG5Receiver::start_sniffer_() {
   }
 
   this->status_clear_warning();
+  this->receiving_ = true;
   this->cancel_interval(SNIFFER_START_INTERVAL_ID);
   ESP_LOGI(TAG, "Sniffer started on %" PRIu32 " MHz", this->channel_);
 }
@@ -234,8 +263,9 @@ void ITSG5Receiver::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "ITS-G5 Receiver:\n"
                 "  Channel: %" PRIu32 " MHz\n"
-                "  Broadcast only: %s",
-                this->channel_, YESNO(this->broadcast_only_));
+                "  Broadcast only: %s\n"
+                "  Enabled: %s",
+                this->channel_, YESNO(this->broadcast_only_), YESNO(this->enabled_));
 #ifdef USE_SENSOR
   LOG_SENSOR("  ", "Bytes Received", this->bytes_received_sensor_);
   LOG_SENSOR("  ", "Packets Received", this->packets_received_sensor_);
