@@ -163,7 +163,7 @@ its_g5_receiver:
 # 5-LED WS2812 status strip (GPIO26 on the OpenTrafficMap hardware).
 # One addressable effect owns all five LEDs and reads live state each pass:
 #   LED0 System  : white heartbeat (1 Hz)
-#   LED1 Sniffer : green = running (network up), red = not running
+#   LED1 Sniffer : green = running, red = not running
 #   LED2 Ethernet: off = no link, blink = link but no IP,
 #                  green = 100M + IP, orange = 10M + IP
 #   LED3 MQTT    : green = connected, yellow = disconnected
@@ -193,11 +193,11 @@ light:
             // LED0: system heartbeat (white, toggled at 1 Hz by an interval).
             it[0] = id(hb_on) ? Color(255, 255, 255) : Color(0, 0, 0);
 
-            // LED1: sniffer running (approximated by network connectivity).
-            bool ip = network::is_connected();
-            it[1] = ip ? Color(0, 255, 0) : Color(255, 0, 0);
+            // LED1: sniffer running.
+            it[1] = id(g5).is_receiving() ? Color(0, 255, 0) : Color(255, 0, 0);
 
             // LED2: ethernet link / speed / IP.
+            bool ip = network::is_connected();
             if (!ip) {
               it[2] = (millis() % 500 < 250) ? Color(40, 40, 40) : Color(0, 0, 0);
             } else if (ethernet::global_eth_component->get_link_speed() ==

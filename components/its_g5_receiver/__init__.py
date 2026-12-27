@@ -15,7 +15,7 @@ import esphome.codegen as cg
 from esphome.components import esp32
 from esphome.components.const import CONF_ON_PACKET
 import esphome.config_validation as cv
-from esphome.const import CONF_CHANNEL, CONF_ID
+from esphome.const import CONF_CHANNEL, CONF_ENABLE_ON_BOOT, CONF_ID
 from esphome.types import ConfigType
 
 CODEOWNERS = ["@hn"]
@@ -49,6 +49,7 @@ CONFIG_SCHEMA = cv.All(
             ),
             # Only forward broadcast frames (destination FF:FF:FF:FF:FF:FF).
             cv.Optional(CONF_BROADCAST_ONLY, default=True): cv.boolean,
+            cv.Optional(CONF_ENABLE_ON_BOOT, default=True): cv.boolean,
             cv.Optional(CONF_ON_PACKET): automation.validate_automation(),
         }
     ).extend(cv.COMPONENT_SCHEMA),
@@ -63,6 +64,7 @@ async def to_code(config: ConfigType) -> None:
 
     cg.add(var.set_channel(config[CONF_CHANNEL]))
     cg.add(var.set_broadcast_only(config[CONF_BROADCAST_ONLY]))
+    cg.add(var.set_enable_on_boot(config[CONF_ENABLE_ON_BOOT]))
 
     for conf in config.get(CONF_ON_PACKET, []):
         await automation.build_callback_automation(
@@ -81,3 +83,22 @@ async def to_code(config: ConfigType) -> None:
     # esp_wifi_init() and the PHY symbols (phy_11p_set, phy_change_channel)
     # would fail to link.
     esp32.request_wifi()
+
+
+ITS_G5_RECEIVER_AUTOMATION_SCHEMA = automation.maybe_simple_id(
+    {
+        cv.GenerateID(): cv.use_id(ITSG5Receiver),
+    }
+)
+
+automation.register_apply_condition(
+    "its_g5_receiver.enabled", ITS_G5_RECEIVER_AUTOMATION_SCHEMA, "is_enabled()"
+)
+
+for _name, _call in (
+    ("its_g5_receiver.enable", "enable()"),
+    ("its_g5_receiver.disable", "disable()"),
+):
+    automation.register_apply_action(
+        _name, ITS_G5_RECEIVER_AUTOMATION_SCHEMA, automation.ApplyCall(_call)
+    )

@@ -35,6 +35,13 @@ class ITSG5Receiver final : public Component {
 
   void set_channel(uint32_t channel) { this->channel_ = channel; }
   void set_broadcast_only(bool broadcast_only) { this->broadcast_only_ = broadcast_only; }
+  void set_enable_on_boot(bool enable_on_boot) { this->enabled_ = enable_on_boot; }
+
+  void enable();
+  void disable();
+  bool is_enabled() const { return this->enabled_; }
+  // Enabled and the sniffer has started.
+  bool is_receiving() const { return this->receiving_; }
 #ifdef USE_SENSOR
   SUB_SENSOR(bytes_received)
   SUB_SENSOR(packets_received)
@@ -46,8 +53,8 @@ class ITSG5Receiver final : public Component {
   }
 
  protected:
-  // Start the sniffer once the network is connected. Runs from an interval
-  // that is cancelled on success, so a failed start is retried.
+  // Start the sniffer. Runs from an interval that is cancelled on success, so
+  // a failed start is retried.
   void start_sniffer_();
   // Enable promiscuous mode and switch the PHY into 802.11p on the configured
   // channel.
@@ -65,6 +72,8 @@ class ITSG5Receiver final : public Component {
 
   uint32_t channel_{5900};
   bool broadcast_only_{true};
+  bool enabled_{true};
+  bool receiving_{false};
 
   // Frames handed from the RX callback to loop(). Allocated once in setup(),
   // so receiving does not allocate.

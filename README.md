@@ -42,6 +42,7 @@ its_g5_receiver:
   channel: 5900          # ITS-G5 channel in MHz (G5CC=5900, G5SC2=5890,
                          # G5SC1=5880, G5SC3=5870, G5SC4=5860)
   broadcast_only: true   # only forward broadcast frames
+  enable_on_boot: true   # false: start receiving only with its_g5_receiver.enable
   on_packet:
     - lambda: |-
         // x       -> std::vector<uint8_t>  (raw frame bytes)
@@ -62,6 +63,30 @@ variables:
 | `rssi` | `float` | receive signal strength (dBm) |
 | `channel` | `int` | reception channel |
 | `rate` | `int` | reception rate field |
+
+### Actions and condition
+
+The receiver starts on boot and does not need a network connection. It can be
+switched at runtime, as `wifi`:
+
+- `its_g5_receiver.enable` / `its_g5_receiver.disable`: start / stop receiving
+- `its_g5_receiver.enabled`: condition, true while the receiver is enabled
+
+For example, to receive only while MQTT is connected:
+
+```yaml
+its_g5_receiver:
+  enable_on_boot: false
+
+mqtt:
+  on_connect:
+    - its_g5_receiver.enable:
+  on_disconnect:
+    - its_g5_receiver.disable:
+```
+
+In lambdas: `id(g5).enable()`, `id(g5).disable()`, `id(g5).is_enabled()` and
+`id(g5).is_receiving()` (enabled and actually started).
 
 ### Sensors
 
