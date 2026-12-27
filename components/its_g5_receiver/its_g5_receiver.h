@@ -76,8 +76,8 @@ class ITSG5Receiver final : public Component {
   LazyCallbackManager<void(const std::vector<uint8_t> &, float, int, int)> packet_callbacks_;
 
   // Total size of the received frames, summed over the same frames that
-  // packets_received_count_ counts. Each frame contributes rx_ctrl.dump_len,
-  // i.e. the raw frame without its FCS. Only touched from loop().
+  // packets_received_count_ counts. Each frame contributes its length on
+  // the air without the FCS. Only touched from loop().
   uint64_t bytes_received_count_{0};
   // Initialized to a sentinel so the first publish_counters_() call emits the
   // initial 0 (instead of the sensor staying "unavailable" until a frame).
